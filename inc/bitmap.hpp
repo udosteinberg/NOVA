@@ -34,7 +34,7 @@ template<size_t B, bool I, int L = __ATOMIC_ACQUIRE, int S = __ATOMIC_RELEASE, i
         static constexpr auto bp0 {  bitmap_t {} };             // Bit-Pattern 0
         static constexpr auto bp1 { ~bitmap_t {} };             // Bit-Pattern 1
         static constexpr auto cnt { type_bits<bitmap_t>() };
-        static constexpr auto ord { static_cast<unsigned>(bit_scan_msb (cnt)) };
+        static constexpr auto ord { ceil_log2 (cnt) };
 
         [[nodiscard]] static constexpr auto bit (size_t w, size_t b) { return w * cnt + b; }
         [[nodiscard]] static constexpr auto idx (size_t n) { assert (n < B); return n / cnt; }
