@@ -17,6 +17,7 @@
  */
 
 #include "fpu.hpp"
+#include "initprio.hpp"
 
 INIT_PRIORITY (PRIO_SLAB)
 Slab_cache Fpu::cache (sizeof (Fpu), 16);

@@ -4,7 +4,8 @@
  * Copyright (C) 2009-2011 Udo Steinberg <udo@hypervisor.org>
  * Economic rights: Technische Universitaet Dresden (Germany)
  *
- * Copyright (C) 2012 Udo Steinberg, Intel Corporation.
+ * Copyright (C) 2012-2013 Udo Steinberg, Intel Corporation.
+ * Copyright (C) 2019-2026 Udo Steinberg, BlueRock Security, Inc.
  *
  * This file is part of the NOVA microhypervisor.
  *
@@ -18,143 +19,130 @@
  * GNU General Public License version 2 for more details.
  */
 
-#include "assert.hpp"
-#include "bits.hpp"
 #include "lock_guard.hpp"
 #include "slab.hpp"
-#include "stdio.hpp"
 
-Slab::Slab (Slab_cache *slab_cache)
-    : avail (slab_cache->elem),
-      cache (slab_cache),
-      prev  (nullptr),
-      next  (nullptr),
-      head  (nullptr)
-{
-    char *link = reinterpret_cast<char *>(this) + PAGE_SIZE (0) - cache->buff + cache->size;
+/*
+ * Slab Linkage Example (P:partial precede F:full)
+ *
+ * nullptr <- P <-> P <-> P <-> P <-> F <-> F -> nullptr
+ *            ^                 ^
+ *          head              curr
+ *
+ *  head && !curr => slab cache contains only F-Slabs => no buffer available
+ *  head &&  curr => slab cache contains some P-Slabs => buffer in curr available
+ * !head && !curr => slab cache contains no slabs => initial state
+ * !head &&  curr => illegal
+ */
 
-    for (unsigned long i = avail; i; i--, link -= cache->buff) {
-        *reinterpret_cast<char **>(link) = head;
-        head = link;
-    }
-}
-
-void *Slab::alloc()
-{
-    avail--;
-
-    void *link = reinterpret_cast<void *>(head - cache->size);
-    head = *reinterpret_cast<char **>(head);
-    return link;
-}
-
-void Slab::free (void *ptr)
-{
-    avail++;
-
-    char *link = reinterpret_cast<char *>(ptr) + cache->size;
-    *reinterpret_cast<char **>(link) = head;
-    head = link;
-}
-
-Slab_cache::Slab_cache (unsigned long elem_size, unsigned elem_align)
-          : curr (nullptr),
-            head (nullptr),
-            size (aligned_up (sizeof (mword), elem_size)),
-            buff (aligned_up (elem_align, size + sizeof (mword))),
-            elem ((PAGE_SIZE (0) - sizeof (Slab)) / buff)
-{
-    trace (TRACE_MEMORY, "Slab Cache:%p (S:%lu A:%u)",
-           this,
-           elem_size,
-           elem_align);
-}
-
-void Slab_cache::grow()
-{
-    Slab *slab = new Slab (this);
-
-    if (head)
-        head->prev = slab;
-
-    slab->next = head;
-    head = curr = slab;
-}
-
+/*
+ * Allocate an element in this slab cache
+ *
+ * @return  Pointer to the element (success) or nullptr (failure)
+ */
 void *Slab_cache::alloc()
 {
-    Lock_guard <Spinlock> guard (lock);
+    if (!bps) [[unlikely]]
+        return Buddy::alloc (static_cast<Buddy::order_t>(bso));
 
-    if (!curr) [[unlikely]]
-        grow();
+    Lock_guard <Spinlock> guard { lock };
 
-    assert (!curr->full());
-    assert (!curr->next || curr->next->full());
+    // Cache contains no slabs or only full slabs
+    if (!curr) [[unlikely]] {
 
-    // Allocate from slab
-    void *ret = curr->alloc();
+        // Allocate a new slab
+        auto const slab { new Slab (this) };
 
-    if (curr->full()) [[unlikely]]
-        curr = curr->prev;
+        // Allocation failed
+        if (!slab) [[unlikely]]
+            return nullptr;
 
-    return ret;
+        // Link slab as head and curr (with no predecessor)
+        slab->meta.next = head;
+
+        if (head)
+            head->meta.prev = slab;
+
+        head = curr = slab;
+    }
+
+    // The current slab must be either empty or partial
+    assert (!curr->meta.full());
+
+    // If we have a successor slab, it must be full
+    assert (!curr->meta.next || curr->meta.next->meta.full());
+
+    // Allocate element in current slab
+    auto const p { curr->meta.alloc() };
+
+    // If the current slab is now full, make its predecessor current
+    if (curr->meta.full()) [[unlikely]]
+        curr = curr->meta.prev;
+
+    return p;
 }
 
-void Slab_cache::free (void *ptr)
+/*
+ * Free an element in this slab cache
+ *
+ * @param p Pointer to the element (or nullptr)
+ */
+void Slab_cache::free (void *p)
 {
-    Lock_guard <Spinlock> guard (lock);
+    if (!p) [[unlikely]]
+        return;
 
-    Slab *slab = reinterpret_cast<Slab *>(reinterpret_cast<mword>(ptr) & ~OFFS_MASK (0));
+    if (!bps) [[unlikely]]
+        return Buddy::free (p);
 
-    bool was_full = slab->full();
+    Lock_guard <Spinlock> guard { lock };
 
-    slab->free (ptr);       // Deallocate from slab
+    // Compute slab for this element
+    auto const slab { Slab::from_buffer (p) };
 
-    if (was_full) [[unlikely]] {
+    // Ensure we use the correct cache
+    assert (slab->meta.cache == this);
 
-        // There are full slabs in front of us and we're partial; requeue
-        if (slab->prev && slab->prev->full()) {
+    // Free element in slab
+    auto const was_full { slab->meta.free (p) };
 
-            // Dequeue
-            slab->prev->next = slab->next;
-            if (slab->next)
-                slab->next->prev = slab->prev;
+    // Slab Transition Full/Partial => Empty
+    if (slab->meta.empty()) [[unlikely]] {
 
-            // Enqueue after curr
-            if (curr) {
-                slab->prev = curr;
-                slab->next = curr->next;
-                curr->next = curr->next->prev = slab;
-            }
+        // If the slab was curr, new curr is the slab's predecessor
+        if (slab == curr)
+            curr = slab->meta.prev;
 
-            // Enqueue as head
-            else {
-                slab->prev = nullptr;
-                slab->next = head;
-                head = head->prev = slab;
+        // If the slab was head, new head is the slab's successor
+        if (slab == head)
+            head = slab->meta.next;
+
+        // Unlink slab
+        slab->unlink();
+
+        // Deallocate slab
+        delete slab;
+
+    // Slab Transition Full => Partial
+    } else if (was_full) [[unlikely]] {
+
+        // Slab is now partial and there are full slabs in front of it => requeue
+        if (slab->meta.prev && slab->meta.prev->meta.full()) {
+
+            // Unlink slab
+            slab->unlink();
+
+            if (curr) {         // Link as successor of curr
+                slab->meta.prev = curr;
+                slab->meta.next = curr->meta.next;
+                curr->meta.next = curr->meta.next->meta.prev = slab;
+            } else {            // Link as head
+                slab->meta.prev = nullptr;
+                slab->meta.next = head;
+                head = head->meta.prev = slab;
             }
         }
 
         curr = slab;
-
-    } else if (slab->empty()) [[unlikely]] {
-
-        // There are partial slabs in front of us and we're empty; requeue
-        if (slab->prev && !slab->prev->empty()) {
-
-            // Make partial slab in front of us current if we were current
-            if (slab == curr)
-                curr = slab->prev;
-
-            // Dequeue
-            slab->prev->next = slab->next;
-            if (slab->next)
-                slab->next->prev = slab->prev;
-
-            // Enqueue as head
-            slab->prev = nullptr;
-            slab->next = head;
-            head = head->prev = slab;
-        }
     }
 }
