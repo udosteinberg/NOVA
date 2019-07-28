@@ -20,8 +20,10 @@
 
 #pragma once
 
-#define PAGE_BITS       12
-#define PAGE_SIZE       (1 << PAGE_BITS)
+#include "macros.hpp"
+
+#define PAGE_BITS       SFX_U (12)
+#define PAGE_SIZE       BITN (PAGE_BITS)
 #define PAGE_MASK       (PAGE_SIZE - 1)
 
 #define LOAD_ADDR       0x200000
