@@ -25,5 +25,5 @@
 
 void assert_fail (char const *expr, char const *func, char const *file, unsigned line)
 {
-    Console::panic ("Assertion \"%s\" in %s at %s:%d", expr, func, file, line);
+    panic ("Assertion \"%s\" in %s at %s:%d", expr, func, file, line);
 }

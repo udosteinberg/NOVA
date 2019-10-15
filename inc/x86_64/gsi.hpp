@@ -21,6 +21,8 @@
 #pragma once
 
 #include "assert.hpp"
+#include "compiler.hpp"
+#include "types.hpp"
 #include "vectors.hpp"
 
 class Ioapic;
