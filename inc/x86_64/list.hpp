@@ -1,7 +1,8 @@
 /*
- * List Element
+ * Linked List
  *
- * Copyright (C) 2012 Udo Steinberg, Intel Corporation.
+ * Copyright (C) 2012-2013 Udo Steinberg, Intel Corporation.
+ * Copyright (C) 2019-2026 Udo Steinberg, BlueRock Security, Inc.
  *
  * This file is part of the NOVA microhypervisor.
  *
@@ -17,18 +18,37 @@
 
 #pragma once
 
-#include "compiler.hpp"
-
-template <typename T>
-class List
+template<typename T> class List
 {
     protected:
-        T *next;
+        T *next { nullptr };
+
+        constexpr void insert (T *&list)
+        {
+            auto ptr { &list };
+
+            while (*ptr)
+                ptr = &(*ptr)->next;
+
+            *ptr = static_cast<T *>(this);
+        }
+
+        constexpr void remove (T *&list)
+        {
+            auto ptr { &list };
+
+            while (*ptr != this)
+                ptr = &(*ptr)->next;
+
+            *ptr = next;
+            next = nullptr;
+        }
 
     public:
-        ALWAYS_INLINE
-        explicit inline List (T *&list) : next (nullptr)
+        constexpr List() = default;
+
+        explicit constexpr List (T *&list)
         {
-            T **ptr; for (ptr = &list; *ptr; ptr = &(*ptr)->next) ; *ptr = static_cast<T *>(this);
+            insert (list);
         }
 };
