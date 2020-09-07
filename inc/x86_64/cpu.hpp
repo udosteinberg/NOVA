@@ -166,6 +166,29 @@ class Cpu final
             uint64_t    lstar           { 0 };
             uint64_t    fmask           { 0 };
             uint64_t    kernel_gs_base  { 0 };
+
+            /*
+             * Switch SYSCALL state between guest/host
+             *
+             * VMM-provided guest state must have been sanitized by constrain_* functions below
+             *
+             * @param this  New live state
+             * @param o     Old live state
+             */
+            void make_current (State_sys const &o) const
+            {
+                if (o.star != star) [[unlikely]]
+                    Msr::write (Msr::Reg64::IA32_STAR, star);
+
+                if (o.lstar != lstar) [[unlikely]]
+                    Msr::write (Msr::Reg64::IA32_LSTAR, lstar);
+
+                if (o.fmask != fmask) [[unlikely]]
+                    Msr::write (Msr::Reg64::IA32_FMASK, fmask);
+
+                if (o.kernel_gs_base != kernel_gs_base) [[unlikely]]
+                    Msr::write (Msr::Reg64::IA32_KERNEL_GS_BASE, kernel_gs_base);
+            }
         };
 
         static inline State_sys const hst_sys
