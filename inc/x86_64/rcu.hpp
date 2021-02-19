@@ -21,9 +21,8 @@
 
 #pragma once
 
-#include "assert.hpp"
-#include "atomic.hpp"
-#include "macros.hpp"
+#include "buddy.hpp"
+#include "cpu.hpp"
 
 class Rcu
 {
@@ -36,6 +35,14 @@ class Rcu
 
             void rcu_submit() { elem_next.enqueue (this); }
         };
+
+        // Free pagelist after the next grace period
+        static void submit (Buddy::Qpage &&l)
+        {
+            assert (!Cpu::preemptible());
+
+            page_next.append (std::move (l));
+        }
 
         static void quiet();
         static void check();
@@ -92,12 +99,16 @@ class Rcu
         // Number of CPUs that still need to pass through a quiescent state in epoch E
         static inline constinit Atomic<cpu_t, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST> count { 0 };
 
-        static List_elem elem_next CPULOCAL;    // Callbacks handled in a future epoch
-        static List_elem elem_curr CPULOCAL;    // Callbacks handled in epoch_c
-        static List_elem elem_done CPULOCAL;    // Callbacks completed in earlier epochs
+        static List_elem elem_next CPULOCAL;        // Callbacks handled in a future epoch
+        static List_elem elem_curr CPULOCAL;        // Callbacks handled in epoch_c
+        static List_elem elem_done CPULOCAL;        // Callbacks completed in earlier epochs
 
-        static Epoch epoch_l CPULOCAL;          // Epoch for which quiescent state will be reported
-        static Epoch epoch_c CPULOCAL;          // Epoch for which current callbacks are handled
+        static Buddy::Qpage page_next CPULOCAL;     // Pages freed in a future epoch
+        static Buddy::Qpage page_curr CPULOCAL;     // Pages freed in epoch_c
+        static Buddy::Qpage page_done CPULOCAL;     // Pages ready to be freed
+
+        static Epoch epoch_l CPULOCAL;              // Epoch for which quiescent state will be reported
+        static Epoch epoch_c CPULOCAL;              // Epoch for which current callbacks are handled
 
         static void set_state (State);
 
