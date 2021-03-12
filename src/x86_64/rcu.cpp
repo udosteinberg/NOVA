@@ -21,7 +21,6 @@
 
 #include "cpu.hpp"
 #include "hazard.hpp"
-#include "initprio.hpp"
 #include "rcu.hpp"
 #include "stdio.hpp"
 

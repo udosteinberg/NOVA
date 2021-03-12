@@ -19,7 +19,6 @@
  * GNU General Public License version 2 for more details.
  */
 
-#include "rcu.hpp"
 #include "space_dma.hpp"
 #include "space_gst.hpp"
 #include "space_hst.hpp"

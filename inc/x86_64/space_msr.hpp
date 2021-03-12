@@ -27,13 +27,10 @@
 #include "msr.hpp"
 #include "paging.hpp"
 #include "space.hpp"
-#include "status.hpp"
 #include "virt.hpp"
 
-class Space_msr : public Space
+class Space_msr final : public Space
 {
-    friend class Pd;
-
     private:
         static constexpr Msr::Reg64 rw[]
         {
@@ -87,7 +84,7 @@ class Space_msr : public Space
 
         Space_msr();
 
-        Space_msr (Bitmap_msr_amd *a, Bitmap_msr_itl *i) : bmp_amd { a }, bmp_itl { i } {}
+        Space_msr (Refptr<Pd> &ref_pd, Bitmap_msr_amd *a, Bitmap_msr_itl *i) : Space { Kobject::Subtype::MSR, ref_pd }, bmp_amd { a }, bmp_itl { i } {}
 
         ~Space_msr() { delete bmp_amd; delete bmp_itl; }
 
@@ -98,6 +95,11 @@ class Space_msr : public Space
                 case Virt::Type::ITL: return Bitmap_msr_itl::valid (s);
                 default:              return false;
             }
+        }
+
+        void collect() override final
+        {
+            trace (TRACE_DESTROY, "KOBJ: MSR %p collected", static_cast<void *>(this));
         }
 
     public:
@@ -116,6 +118,10 @@ class Space_msr : public Space
 
         [[nodiscard]] auto get_phys_amd() const { return Kmem::ptr_to_phys (bmp_amd); }
         [[nodiscard]] auto get_phys_itl() const { return Kmem::ptr_to_phys (bmp_itl); }
+
+        [[nodiscard]] static Space_msr *create (Status &, Pd *);
+
+        void destroy() override final;
 
         static void access_ctrl (Msr::Reg64 r, Paging::Permissions p)
         {

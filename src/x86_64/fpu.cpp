@@ -20,7 +20,6 @@
  */
 
 #include "fpu.hpp"
-#include "initprio.hpp"
 
 void Fpu::init()
 {
