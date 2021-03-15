@@ -23,7 +23,6 @@
 
 #define CFG_VER         7
 
-#define NUM_IRQ         16
 #define NUM_EXC         32
 #define NUM_VEC         256
 #define NUM_VMI         256
