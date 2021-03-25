@@ -15,7 +15,7 @@
  * GNU General Public License version 2 for more details.
  */
 
-#include "cpu.hpp"
+#include "lapic.hpp"
 #include "patch.hpp"
 #include "string.hpp"
 #include "virt.hpp"
@@ -31,6 +31,7 @@ void Patch::detect()
             Cpu::cpuid (0x1, 0x0, eax, ebx, ecx, edx);
             if (ecx & BIT (5))
                 Virt::type = Virt::Type::ITL;
+            Lapic::x2apic = ecx & BIT (21);
             [[fallthrough]];
         case 0x0:
             break;
