@@ -6,6 +6,7 @@
  *
  * Copyright (C) 2012-2013 Udo Steinberg, Intel Corporation.
  * Copyright (C) 2014 Udo Steinberg, FireEye, Inc.
+ * Copyright (C) 2019-2026 Udo Steinberg, BlueRock Security, Inc.
  *
  * This file is part of the NOVA microhypervisor.
  *
@@ -58,7 +59,7 @@ void Sc::ready_enqueue (uint64 t)
         prio_top = prio;
 
     if (prio > current->prio || (this != current && prio == current->prio && left))
-        Cpu::hazard |= HZD_SCHED;
+        Cpu::hazard |= Hazard::SCHED;
 
     if (!left)
         left = budget;
@@ -97,7 +98,7 @@ void Sc::schedule (bool blocked)
     current->time += t - current->tsc;
     current->left = d > t ? d - t : 0;
 
-    Cpu::hazard &= ~HZD_SCHED;
+    Cpu::hazard &= ~Hazard::SCHED;
 
     if (!blocked) [[likely]]
         current->ready_enqueue (t);
