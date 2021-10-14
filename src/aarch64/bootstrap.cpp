@@ -16,10 +16,21 @@
  */
 
 #include "cpu.hpp"
+#include "wait.hpp"
 
-extern "C" [[noreturn]] void bootstrap()
+extern "C" [[noreturn]] void bootstrap (cpu_t c)
 {
-    Cpu::init();
+    Cpu::init (c);
+
+    if (Cpu::bsp) [[unlikely]] {
+
+        // Barrier: wait up to 1s per CPU for all non-BSP CPUs to do UART output and arrive here
+        if (!Wait::until (Cpu::count * 1000, [] { return Cpu::online == Cpu::count - 1; })) [[unlikely]]
+            panic ("Failed to start all APs");
+    }
+
+    // Barrier: wait for all CPUs to arrive here
+    for (Cpu::online++; Cpu::online != Cpu::count; pause()) ;
 
     for (;;) ;
 }
