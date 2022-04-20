@@ -208,10 +208,10 @@ class Lapic final : private Mmio_regs<Lapic, 4>
 
         static void handle_timer();
         static void handle_error();
+        static void handle_cmchk();
 
         static constexpr void handle_perfm() {}
         static constexpr void handle_therm() {}
-        static constexpr void handle_cmchk() {}
 
         static void init (uint32_t, uint32_t);
 };

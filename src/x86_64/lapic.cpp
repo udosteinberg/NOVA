@@ -23,6 +23,7 @@
 #include "acpi.hpp"
 #include "barrier.hpp"
 #include "lapic.hpp"
+#include "mca.hpp"
 #include "msr.hpp"
 #include "ptab_hst.hpp"
 #include "stc.hpp"
@@ -174,4 +175,9 @@ void Lapic::handle_error()
 {
     write (Reg32::ESR, 0);
     write (Reg32::ESR, 0);
+}
+
+void Lapic::handle_cmchk()
+{
+    Mca::handler();
 }
