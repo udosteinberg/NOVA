@@ -1,10 +1,11 @@
 /*
- * Port I/O Space
+ * PIO Space
  *
  * Copyright (C) 2009-2011 Udo Steinberg <udo@hypervisor.org>
  * Economic rights: Technische Universitaet Dresden (Germany)
  *
- * Copyright (C) 2012 Udo Steinberg, Intel Corporation.
+ * Copyright (C) 2012-2013 Udo Steinberg, Intel Corporation.
+ * Copyright (C) 2019-2026 Udo Steinberg, BlueRock Security, Inc.
  *
  * This file is part of the NOVA microhypervisor.
  *
@@ -18,42 +19,39 @@
  * GNU General Public License version 2 for more details.
  */
 
-#include "extern.hpp"
-#include "pd.hpp"
+#include "initprio.hpp"
+#include "space_obj.hpp"
+#include "space_pio.hpp"
 
-Space_mem *Space_pio::space_mem()
+INIT_PRIORITY (PRIO_SPACE_PIO) ALIGNED (Kobject::alignment) Space_pio Space_pio::nova;
+
+/*
+ * Constructor (NOVA PIO Space)
+ * FIXME: Bitmap allocation failure
+ */
+Space_pio::Space_pio() : bmp { new Bitmap_pio }
 {
-    return static_cast<Pd *>(this);
+    (void) access_ctrl (0, Bitmap_pio::bits, Paging::R);
 }
 
-Paddr Space_pio::walk (bool host, mword idx)
+/*
+ * Delegate PIO capability range
+ *
+ * @param pio   SRC PIO space
+ * @param ssb   SRC selector base
+ * @param dsb   DST selector base
+ * @param ord   Order (2^ord selectors)
+ * @param pmm   Permission mask
+ * @return      SUCCESS (successful) or BAD_PAR (bad parameter)
+ */
+Status Space_pio::delegate (Space_pio const *pio, size_t ssb, size_t dsb, unsigned ord, unsigned pmm)
 {
-    Paddr &bmp = host ? hbmp : gbmp;
+    if (ord > sbw || ssb != dsb || !bmp->valid (ssb)) [[unlikely]]
+        return Status::BAD_PAR;
 
-    if (!bmp) {
-        bmp = Kmem::ptr_to_phys (Buddy::alloc (1, Buddy::Fill::BITS1));
+    assert (ssb % BITN (ord) == 0);
 
-        if (host)
-            space_mem()->update (MMAP_SPC_PIO, bmp, 1, Paging::Permissions (Paging::R | Paging::W), Memattr::ram());
-    }
+    bmp->delegate (*pio->bmp, ssb, ord, !(pmm & Paging::R));
 
-    return bmp | (idx_to_virt (idx) & (2 * PAGE_SIZE (0) - 1));
-}
-
-void Space_pio::update (bool host, mword idx, mword attr)
-{
-    mword *m = Kmem::phys_to_ptr<mword> (walk (host, idx));
-
-    if (attr)
-        __atomic_and_fetch (m, ~idx_to_mask (idx), __ATOMIC_SEQ_CST);
-    else
-        __atomic_or_fetch (m, idx_to_mask (idx), __ATOMIC_SEQ_CST);
-}
-
-void Space_pio::page_fault (mword addr, mword error)
-{
-    assert (!(error & BIT (1)));
-
-    if (!Pd::current->Space_mem::loc[Cpu::id].share_from (Pd::current->Space_mem::hst, addr, MMAP_CPU))
-        Pd::current->Space_mem::update (addr, Kmem::ptr_to_phys (&PAGE_1), 0, Paging::R, Memattr::ram());
+    return Status::SUCCESS;
 }
