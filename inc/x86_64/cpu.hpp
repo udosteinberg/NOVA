@@ -191,6 +191,25 @@ class Cpu final
             }
         };
 
+        struct State_tsc
+        {
+            uint64_t    tsc_aux         { 0 };
+
+            /*
+             * Switch TSC state between guest/host
+             *
+             * VMM-provided guest state must have been sanitized by constrain_* functions below
+             *
+             * @param this  New live state
+             * @param o     Old live state
+             */
+            void make_current (State_tsc const &o) const
+            {
+                if (o.tsc_aux != tsc_aux) [[unlikely]]
+                    Msr::write (Msr::Reg64::IA32_TSC_AUX, tsc_aux);
+            }
+        };
+
         static inline State_sys const hst_sys
         {
             // AMD requires SS.RPL = STAR[49:48] = 3 for SYSRET and SS.RPL = STAR[33:32] = 0 for SYSCALL
@@ -213,6 +232,7 @@ class Cpu final
         static uint8_t      type            CPULOCAL;
         static Vendor       vendor          CPULOCAL;
         static bool         bsp             CPULOCAL;
+        static State_tsc    hst_tsc         CPULOCAL;
 
         static inline constinit cpu_t           count  { 0 };
         static inline constinit Atomic<cpu_t>   online { 0 };
