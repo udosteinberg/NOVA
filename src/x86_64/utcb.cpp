@@ -109,7 +109,7 @@ bool Utcb::save_exc (Cpu_regs &c) const
     }
 
     if (mtd & Mtd::RIP_LEN)
-        e.rip = rip;
+        e.rip = Cpu::constrain_canonical (rip);
 
     if (mtd & Mtd::RFLAGS)
         e.rfl = (rflags & ~(RFL_VIP | RFL_VIF | RFL_VM | RFL_RF | RFL_IOPL)) | RFL_IF;
