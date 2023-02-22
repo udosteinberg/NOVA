@@ -25,6 +25,7 @@
 #include "assert.hpp"
 #include "io.hpp"
 #include "macros.hpp"
+#include "txt.hpp"
 #include "wait.hpp"
 
 class Acpi_fixed final
@@ -165,7 +166,7 @@ class Acpi_fixed final
         /*
          * Wait for all APs to be offline
          */
-        static void offline_wait() {}
+        static void offline_wait() { Txt::fini(); }
 
         /*
          * Perform platform reset
