@@ -19,11 +19,10 @@
  * GNU General Public License version 2 for more details.
  */
 
-#include "atomic.hpp"
 #include "ec.hpp"
 #include "hip.hpp"
+#include "smmu.hpp"
 #include "stdio.hpp"
-#include "wait.hpp"
 
 extern "C" [[noreturn]] void bootstrap()
 {
@@ -38,6 +37,10 @@ extern "C" [[noreturn]] void bootstrap()
         // Barrier: wait up to 1s per CPU for all non-BSP CPUs to do UART output and arrive here
         if (!Wait::until (Cpu::count * 1000, [] { return Cpu::online == Cpu::count - 1; })) [[unlikely]]
             panic ("Failed to start all APs");
+
+        // SMMU must be active before CPUs pass barrier into userland
+        if (!Smmu::initialize()) [[unlikely]]
+            panic ("SMMU initialization failed");
     }
 
     // Barrier: wait for all CPUs to arrive here
