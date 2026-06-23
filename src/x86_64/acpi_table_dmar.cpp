@@ -23,7 +23,7 @@
 #include "acpi_table_dmar.hpp"
 #include "ioapic.hpp"
 #include "pci.hpp"
-#include "smmu.hpp"
+#include "smmu_itl.hpp"
 #include "space_dma.hpp"
 #include "stdio.hpp"
 
@@ -62,11 +62,9 @@ bool Acpi_table_dmar::Remapping_drhd::parse() const
     if (len < sizeof (*this)) [[unlikely]]
         return false;
 
-    auto const smmu { nullptr };
-#if 0
+    auto const smmu { Smmu_itl::create (phys, PAGE_SIZE (0) << (ord & BIT_RANGE (3, 0)), Pci::pci (seg, 0)) };
     if (!smmu) [[unlikely]]
         panic ("SMMU allocation failed");
-#endif
 
     if (flags & BIT (0))
         Pci::Function::claim_all (smmu);
