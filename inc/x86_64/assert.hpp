@@ -6,6 +6,7 @@
  *
  * Copyright (C) 2012-2013 Udo Steinberg, Intel Corporation.
  * Copyright (C) 2014 Udo Steinberg, FireEye, Inc.
+ * Copyright (C) 2019-2026 Udo Steinberg, BlueRock Security, Inc.
  *
  * This file is part of the NOVA microhypervisor.
  *
@@ -21,13 +22,15 @@
 
 #pragma once
 
-#include "console.hpp"
+[[noreturn]] void assert_fail (char const *, char const *, char const *, unsigned);
 
 #ifdef DEBUG
-#define assert(X)   do {                                                                                    \
-                        if (EXPECT_FALSE (!(X)))                                                            \
-                            Console::panic ("Assertion \"%s\" failed at %s:%d:%s", #X, __FILE__, __LINE__, __PRETTY_FUNCTION__); \
+#define assert(X)   do {                                                                \
+                        if (!(X)) [[unlikely]]                                          \
+                            assert_fail (#X, __PRETTY_FUNCTION__, __FILE__, __LINE__);  \
                     } while (0)
+#elif __has_cpp_attribute (assume) && !defined(__clang__)
+#define assert(X)   [[assume (X)]]
 #else
-#define assert(X)   do { (void) sizeof (X); } while (0)
+#define assert(X)   do { if (!(X)) __builtin_unreachable(); } while (0)
 #endif
